@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "ClipRelay.Functions": {
+      "commandName": "Project",
+      "commandLineArgs": "--address 127.0.0.1 --port 7108",
+      "launchBrowser": false,
+      "environmentVariables": {
+        "ClipRelay__AllowLocalDebugHttp": "true"
+      }
+    }
+  }
+}
