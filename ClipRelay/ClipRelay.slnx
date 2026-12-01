@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="ClipRelay.CertificateTool/ClipRelay.CertificateTool.csproj" />
+  <Project Path="ClipRelay.Drive/ClipRelay.Drive.csproj" />
   <Project Path="ClipRelay.Functions/ClipRelay.Functions.csproj" Id="63a87e4d-25f1-40d8-9a38-3c891cd9efa5" />
   <Project Path="ClipRelay.Tray/ClipRelay.Tray.csproj" Id="e8128acb-2c5b-44ba-9eb8-e522ac1356dc" />
   <Project Path="ClipRelay/ClipRelay.csproj" />

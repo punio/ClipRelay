@@ -6,11 +6,11 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ClipRelay.Tray.Model;
+using ClipRelay.Desktop.Model;
 using Reactive.Bindings;
 using Reactive.Bindings.Extensions;
 
-namespace ClipRelay.Tray.ViewModel
+namespace ClipRelay.Desktop.ViewModel
 {
 	public sealed class MainViewModel : IDisposable
 	{
@@ -148,7 +148,7 @@ namespace ClipRelay.Tray.ViewModel
 			try
 			{
 				StatusMessage.Value = "データを取得中…";
-				await _mainModel.DownloadClipboardItemAsync(item.Summary.Id);
+				await _mainModel.DownloadClipboardItemAsync(item.Summary);
 				item.IsCached.Value = true;
 				StatusMessage.Value = "ローカルに保存しました。";
 				UpdatePreview(item);
@@ -161,7 +161,7 @@ namespace ClipRelay.Tray.ViewModel
 				StatusMessage.Value = e switch
 				{
 					ExternalException => "クリップボードに書き込めませんでした。",
-					HttpRequestException { StatusCode: HttpStatusCode.NotFound } => "データが見つかりません。一覧を更新してください。",
+					FileNotFoundException or HttpRequestException { StatusCode: HttpStatusCode.NotFound } => "データが見つかりません。一覧を更新してください。",
 					HttpRequestException { StatusCode: { } statusCode } => $"データの取得に失敗しました (HTTP {(int)statusCode})。",
 					OperationCanceledException => "データの取得がタイムアウトしました。",
 					InvalidOperationException => e.Message,

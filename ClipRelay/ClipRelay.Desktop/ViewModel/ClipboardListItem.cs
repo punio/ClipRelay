@@ -1,8 +1,8 @@
 ﻿using System.Windows.Threading;
-using ClipRelay.Tray.Model;
+using ClipRelay.Desktop.Model;
 using Reactive.Bindings;
 
-namespace ClipRelay.Tray.ViewModel
+namespace ClipRelay.Desktop.ViewModel
 {
 	public sealed class ClipboardListItem(ClipboardItemSummary summary, bool isCached, bool isExpanded) : IDisposable
 	{

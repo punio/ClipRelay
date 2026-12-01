@@ -2,11 +2,11 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using ClipRelay.Tray.ViewModel;
+using ClipRelay.Desktop.ViewModel;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
-namespace ClipRelay.Tray.View
+namespace ClipRelay.Desktop.View
 {
 	/// <summary>
 	/// Interaction logic for MainWindow.xaml

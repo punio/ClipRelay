@@ -3,9 +3,11 @@ using System.Reflection;
 using System.Security.Cryptography;
 using ClipRelay;
 using ClipRelay.Tray;
+using ClipRelay.Desktop.Model;
+using ClipRelay.Desktop.View;
 using ClipRelay.Tray.Model;
 using ClipRelay.Tray.View;
-using ClipRelay.Tray.ViewModel;
+using ClipRelay.Desktop.ViewModel;
 using FileLogger;
 
 // Keep the named mutex alive across RunAsync without taking thread-affine ownership.
@@ -33,9 +35,10 @@ builder.Host.ConfigureLogging((_, logging) =>
 });
 
 builder.Services.AddSingleton<CloudApiClient>();
+builder.Services.AddSingleton<IClipboardStore>(services => new CloudClipboardStore(services.GetRequiredService<CloudApiClient>));
 builder.Services.AddSingleton(services => new MainModel(
 	services.GetRequiredService<ILogger<MainModel>>(),
-	services.GetRequiredService<CloudApiClient>));
+	services.GetRequiredService<IClipboardStore>()));
 builder.Services.AddSingleton<MainViewModel>();
 
 var app = builder.Build();

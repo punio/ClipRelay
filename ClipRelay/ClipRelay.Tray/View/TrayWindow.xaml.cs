@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using System.Windows;
+using ClipRelay.Desktop.View;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 

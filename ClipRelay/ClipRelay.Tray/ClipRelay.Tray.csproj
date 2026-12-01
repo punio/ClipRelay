@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\ClipRelay.Desktop\**\*.cs" LinkBase="Desktop" />
+    <Page Include="..\ClipRelay.Desktop\View\*.xaml" Link="View\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ClipRelay\ClipRelay.csproj" />
   </ItemGroup>
 

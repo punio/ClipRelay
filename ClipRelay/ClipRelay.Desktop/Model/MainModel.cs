@@ -1,6 +1,4 @@
 ﻿using System.IO;
-using System.Net.Http;
-using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -10,26 +8,23 @@ using System.Windows.Documents;
 using System.Windows.Media.Imaging;
 using HtmlAgilityPack;
 
-namespace ClipRelay.Tray.Model
+namespace ClipRelay.Desktop.Model
 {
 	public class MainModel
 	{
-		private const string ClipboardRoute = "api/clipboard";
 		private const uint ClipboardBitmapFormat = 2;
 		private const uint ClipboardUnicodeTextFormat = 13;
 		private static readonly uint ClipboardHtmlFormat = (uint)DataFormats.GetDataFormat(DataFormats.Html).Id;
 		private static readonly uint ClipboardRtfFormat = (uint)DataFormats.GetDataFormat(DataFormats.Rtf).Id;
 		private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-		private readonly ILogger _logger;
-		private readonly Func<CloudApiClient> _getCloudApiClient;
+		private readonly IClipboardStore _store;
 		private readonly ClipboardCache _cache;
 
-		internal MainModel(ILogger<MainModel> logger, Func<CloudApiClient> getCloudApiClient)
+		internal MainModel(ILogger<MainModel> logger, IClipboardStore store)
 		{
-			_logger = logger;
-			_getCloudApiClient = getCloudApiClient;
+			_store = store;
 			_cache = new ClipboardCache(logger);
-			_logger.LogDebug("Main model initialized.");
+			logger.LogDebug("Main model initialized.");
 		}
 
 		internal static bool HasClipboardContent()
@@ -46,31 +41,17 @@ namespace ClipRelay.Tray.Model
 				return null;
 			}
 
-			using var request = new HttpRequestMessage(HttpMethod.Post, ClipboardRoute)
-			{
-				Content = JsonContent.Create(upload)
-			};
-			using var response = await _getCloudApiClient().SendAsync(request).ConfigureAwait(false);
-			return await ReadClipboardItemsAsync(response).ConfigureAwait(false);
+			var (items, canPruneCache) = await _store.UploadAsync(upload).ConfigureAwait(false);
+			return canPruneCache ? ApplyCache(items) : items;
 		}
 
 		public async Task<ClipboardItemSummary[]> GetClipboardItemsAsync()
 		{
-			using var request = new HttpRequestMessage(HttpMethod.Get, ClipboardRoute);
-			using var response = await _getCloudApiClient().SendAsync(request).ConfigureAwait(false);
-			return await ReadClipboardItemsAsync(response).ConfigureAwait(false);
+			return ApplyCache(await _store.ListAsync().ConfigureAwait(false));
 		}
 
-		private async Task<ClipboardItemSummary[]> ReadClipboardItemsAsync(HttpResponseMessage response)
+		private ClipboardItemSummary[] ApplyCache(ClipboardItemSummary[] items)
 		{
-			response.EnsureSuccessStatusCode();
-			var items = await response.Content.ReadFromJsonAsync<ClipboardItemSummary[]>().ConfigureAwait(false)
-				?? throw new JsonException("The clipboard API must return a JSON array.");
-			if (items.Any(item => item is null || !Guid.TryParseExact(item.Id, "N", out _)))
-			{
-				throw new JsonException("The clipboard API returned an invalid item.");
-			}
-
 			_cache.RemoveMissingItems(items);
 			return items;
 		}
@@ -80,22 +61,15 @@ namespace ClipRelay.Tray.Model
 			return _cache.Find(id) is not null;
 		}
 
-		public async Task DownloadClipboardItemAsync(string id)
+		public async Task DownloadClipboardItemAsync(ClipboardItemSummary item)
 		{
-			if (HasCachedItem(id))
+			if (HasCachedItem(item.Id))
 			{
 				return;
 			}
 
-			using var request = new HttpRequestMessage(HttpMethod.Get, $"{ClipboardRoute}/{Uri.EscapeDataString(id)}");
-			using var response = await _getCloudApiClient().SendAsync(request).ConfigureAwait(false);
-			response.EnsureSuccessStatusCode();
-			var content = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-			if (content.Length == 0)
-			{
-				throw new InvalidDataException("The clipboard API returned an empty item.");
-			}
-			await _cache.SaveAsync(id, response.Content.Headers.ContentType?.MediaType, content).ConfigureAwait(false);
+			var (content, mediaType) = await _store.DownloadAsync(item).ConfigureAwait(false);
+			await _cache.SaveAsync(item.Id, mediaType, content).ConfigureAwait(false);
 		}
 
 		internal ClipboardPreview ReadPreview(string id)

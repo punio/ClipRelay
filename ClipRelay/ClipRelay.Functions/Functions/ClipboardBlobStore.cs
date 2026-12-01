@@ -1,5 +1,4 @@
 ﻿using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Azure;
@@ -20,9 +19,7 @@ namespace ClipRelay.Functions.Functions
 		private const string DataTypeMetadata = "dataType";
 		private const string EncryptionMetadata = "encryption";
 		private const string EncryptionFormat = "aes-gcm-v1";
-		private const int EncryptionKeySize = 32;
-		private const int EncryptionNonceSize = 12;
-		private const int EncryptionTagSize = 16;
+		private const string ContentEncryptionKeyName = Constants.SectionName + "__" + Constants.ContentEncryptionKey;
 		private readonly BlobContainerClient _container;
 		private readonly BlobClient _indexBlob;
 		private readonly IConfigurationSection _settings;
@@ -40,7 +37,7 @@ namespace ClipRelay.Functions.Functions
 		{
 			var maxItems = GetMaxClipboardItems();
 			var id = Guid.NewGuid().ToString("N");
-			var encryptedContent = EncryptContent(content, id);
+			var encryptedContent = ClipboardContentEncryption.Encrypt(content, id, _settings[Constants.ContentEncryptionKey], ContentEncryptionKeyName);
 			var index = await GetOrCreateIndexAsync(cancellationToken);
 			var blob = _container.GetBlobClient(id);
 			var result = await blob.UploadAsync(BinaryData.FromBytes(encryptedContent), new BlobUploadOptions
@@ -115,7 +112,7 @@ namespace ClipRelay.Functions.Functions
 				throw new InvalidDataException("The clipboard blob uses an unsupported encryption format.");
 			}
 
-			return (DecryptContent(result.Content.ToMemory().Span, item.Id), item.DataType);
+			return (ClipboardContentEncryption.Decrypt(result.Content.ToMemory().Span, item.Id, _settings[Constants.ContentEncryptionKey], ContentEncryptionKeyName), item.DataType);
 		}
 
 		private int GetMaxClipboardItems()
@@ -186,7 +183,7 @@ namespace ClipRelay.Functions.Functions
 					return index;
 				}
 
-				var document = AddItem(index.Document, item, maxItems);
+				var document = index.Document.AddItem(item, maxItems);
 				try
 				{
 					var result = await WriteIndexAsync(document, new BlobRequestConditions { IfMatch = index.ETag }, cancellationToken);
@@ -198,22 +195,6 @@ namespace ClipRelay.Functions.Functions
 					index = await ReadIndexAsync(cancellationToken);
 				}
 			}
-		}
-
-		private static ClipboardIndexDocument AddItem(ClipboardIndexDocument document, ClipboardItemSummary item, int maxItems)
-		{
-			var items = document.Items.Append(item).ToArray();
-			if (items.Length <= maxItems)
-			{
-				return document with { Items = items };
-			}
-
-			// Stable sorting keeps the order of insertion for items with the same timestamp.
-			var expiredIds = items.OrderBy(existing => existing.UploadedAt)
-				.Take(items.Length - maxItems).Select(existing => existing.Id).ToHashSet(StringComparer.Ordinal);
-			return new ClipboardIndexDocument(
-				items.Where(existing => !expiredIds.Contains(existing.Id)).ToArray(),
-				document.PendingDeletionIds.Concat(expiredIds).ToArray());
 		}
 
 		private async Task<ClipboardIndex?> ResolveFailedIndexWriteAsync(BlobClient blob, ETag bodyETag)
@@ -338,62 +319,6 @@ namespace ClipRelay.Functions.Functions
 			return items;
 		}
 
-		private byte[] EncryptContent(ReadOnlySpan<byte> content, string blobId)
-		{
-			using var aes = CreateContentCipher();
-			// aes-gcm-v1 stores nonce, tag, and ciphertext. The blob ID is authenticated as ASCII.
-			var encrypted = new byte[checked(EncryptionNonceSize + EncryptionTagSize + content.Length)];
-			var nonce = encrypted.AsSpan(0, EncryptionNonceSize);
-			var tag = encrypted.AsSpan(EncryptionNonceSize, EncryptionTagSize);
-			var ciphertext = encrypted.AsSpan(EncryptionNonceSize + EncryptionTagSize);
-			RandomNumberGenerator.Fill(nonce);
-			aes.Encrypt(nonce, content, ciphertext, tag, Encoding.ASCII.GetBytes(blobId));
-			return encrypted;
-		}
-
-		private byte[] DecryptContent(ReadOnlySpan<byte> encrypted, string blobId)
-		{
-			if (encrypted.Length <= EncryptionNonceSize + EncryptionTagSize)
-			{
-				throw new InvalidDataException("The encrypted clipboard blob is incomplete.");
-			}
-
-			var nonce = encrypted[..EncryptionNonceSize];
-			var tag = encrypted.Slice(EncryptionNonceSize, EncryptionTagSize);
-			var ciphertext = encrypted[(EncryptionNonceSize + EncryptionTagSize)..];
-			using var aes = CreateContentCipher();
-			var content = new byte[ciphertext.Length];
-			aes.Decrypt(nonce, ciphertext, tag, content, Encoding.ASCII.GetBytes(blobId));
-			return content;
-		}
-
-		private AesGcm CreateContentCipher()
-		{
-			Span<byte> key = stackalloc byte[EncryptionKeySize];
-			try
-			{
-				var configuredKey = _settings[Constants.ContentEncryptionKey];
-				if (configuredKey is null || !Convert.TryFromBase64String(configuredKey, key, out var keySize) || keySize != key.Length)
-				{
-					throw new InvalidOperationException($"{Constants.SectionName}__{Constants.ContentEncryptionKey} に Base64 でエンコードした 32 バイトの暗号化キーを設定してください。");
-				}
-
-				return new AesGcm(key, EncryptionTagSize);
-			}
-			finally
-			{
-				CryptographicOperations.ZeroMemory(key);
-			}
-		}
-
 		private sealed record ClipboardIndex(ClipboardIndexDocument Document, ETag ETag);
-
-		private sealed record ClipboardIndexDocument(IReadOnlyList<ClipboardItemSummary> Items, string[] PendingDeletionIds)
-		{
-			public bool Contains(string id)
-			{
-				return Items.Any(item => item.Id == id) || PendingDeletionIds.Contains(id, StringComparer.Ordinal);
-			}
-		}
 	}
 }

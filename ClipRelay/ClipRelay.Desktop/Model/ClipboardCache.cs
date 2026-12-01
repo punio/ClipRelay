@@ -1,6 +1,6 @@
 ﻿using System.IO;
 
-namespace ClipRelay.Tray.Model
+namespace ClipRelay.Desktop.Model
 {
 	internal sealed class ClipboardCache
 	{
